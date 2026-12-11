@@ -1,7 +1,7 @@
 # Unit tests for the star-colour rules. Pure logic, so it also runs on the Linux CI runner.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
-Add-Type -Path (Join-Path $root 'scripts\lib\ColorLogic.cs')
+Add-Type -Path (Join-Path $root 'scripts/lib/ColorLogic.cs')
 $failed = 0
 function Check([string]$name, [bool]$ok, [string]$detail = '') {
     if ($ok) { "ok   $name" } else { $script:failed++; "FAIL $name $detail" }
