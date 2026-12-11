@@ -1,6 +1,5 @@
-# Build output
-dist/
-*.exe
+# Generated locally by Setup.ps1 from the installed Claude app's own logo; never committed
+*.ico
 
 # OS / editor cruft
 Thumbs.db
@@ -8,6 +7,3 @@ desktop.ini
 .vs/
 .idea/
 *.user
-
-# Local profile data should never be committed
-ClaudeProfiles/

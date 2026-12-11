@@ -1,203 +1,57 @@
 <#
 .SYNOPSIS
-    Installs "clones" of the Claude Desktop app: one isolated profile + one
-    desktop shortcut per account.
+    Installs the "Claude (Account 2)" launcher: blue icon, Desktop shortcut, Start menu entry.
 
 .DESCRIPTION
-    For each profile name you pass, this script:
-      * creates an isolated Chromium data directory under %APPDATA% (required so
-        the Cowork VM works -- see the note in the loop below),
-      * copies the launcher scripts into -InstallDir\bin (so the shortcuts keep
-        working even if you delete this repo),
-      * creates a "Claude (<Name>)" shortcut on your Desktop that opens the app
-        with that profile, using the real Claude icon.
+    Safe to re-run. Needs no admin rights. The shortcuts point at the scripts in this folder,
+    so keep the folder where it is after installing.
 
-    The special profile name "Work" can reuse the account the normally-installed
-    app is already signed into (-ReuseDefaultForWork), so you don't have to log
-    in again for your main account.
-
-.PARAMETER Profile
-    One or more profile names. Default: Work, Personal.
-
-.PARAMETER InstallDir
-    Where the launcher scripts (bin\) live. Default: %USERPROFILE%\ClaudeProfiles.
-    NOTE: profile *data* always lives under %APPDATA%\<name>, not here -- this is
-    required for the Cowork VM to start (the native VM service resolves rootfs.vhdx
-    under %APPDATA% regardless of --user-data-dir).
-
-.PARAMETER ReuseDefaultForWork
-    Make the "Work" profile reuse the existing %APPDATA%\Claude login instead of
-    a fresh, separate one.
-
-.PARAMETER ConfigDir
-    Optional hashtable mapping a profile name to a Claude Code / Cowork config
-    directory (CLAUDE_CONFIG_DIR). Use this to give a profile its own isolated
-    memory + settings store, separate from any other account.
-
-.EXAMPLE
-    .\Setup.ps1
-    # Creates "Claude (Work)" and "Claude (Personal)" on the Desktop.
-
-.EXAMPLE
-    .\Setup.ps1 -Profile Personal,Side,Client -ReuseDefaultForWork
-
-.EXAMPLE
-    # Personal profile gets its own isolated Claude Code memory store:
-    .\Setup.ps1 -ConfigDir @{ Personal = "$env:USERPROFILE\.claude-personal" }
+.PARAMETER Hue
+    Icon colour in degrees (0-360). 214 = blue (default), 140 = green, 280 = purple.
 #>
-[CmdletBinding()]
-param(
-    [string[]]$Profile = @('Work', 'Personal'),
-    [string]$InstallDir = (Join-Path $env:USERPROFILE 'ClaudeProfiles'),
-    [switch]$ReuseDefaultForWork,
-    [hashtable]$ConfigDir = @{}
-)
-
+param([double]$Hue = 214)
 $ErrorActionPreference = 'Stop'
-$scriptRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
+$here = $PSScriptRoot
+$ico = Join-Path $here 'claude-blue.ico'
+$name = 'Claude (Account 2)'
 
-# Extracts the highest-resolution icon out of an .exe into a standalone .ico.
-# This is what makes shortcut icons survive app updates: the Claude .exe lives
-# under C:\Program Files\WindowsApps\Claude_<version>__...\app\Claude.exe, and
-# that <version> folder is DELETED whenever Claude auto-updates. A shortcut whose
-# IconLocation points straight at that versioned path goes blank after the next
-# update + icon-cache rebuild (typically noticed after a reboot). Copying the
-# icon once to a stable file under bin\ and pointing every shortcut there avoids
-# the dangling path entirely.
-function Export-AppIcon {
-    param([string]$ExePath, [string]$IcoPath, [int]$Size = 256)
-    Add-Type -AssemblyName System.Drawing
-    $sig = @'
-[DllImport("user32.dll", CharSet=CharSet.Unicode)]
-public static extern int PrivateExtractIcons(string lpszFile, int nIconIndex, int cxIcon, int cyIcon, IntPtr[] phicon, int[] piconid, int nIcons, int flags);
-[DllImport("user32.dll")]
-public static extern bool DestroyIcon(IntPtr hIcon);
+if (-not (Get-AppxPackage -Name Claude)) { throw 'Claude Desktop is not installed. Get it from claude.ai/download first.' }
+
+& (Join-Path $here 'New-BlueIcon.ps1') -Out $ico -Hue $Hue
+
+# Shortcuts carry the same AppUserModelID that Launch-Claude.ps1 stamps on the window (Claude.Account2),
+# so a pinned shortcut and the running window share one taskbar button. Keep the two strings in sync.
+Add-Type -TypeDefinition @'
+using System; using System.Runtime.InteropServices;
+public static class LnkId {
+  [StructLayout(LayoutKind.Sequential, Pack=4)] struct PropertyKey { public Guid fmtid; public uint pid; }
+  [StructLayout(LayoutKind.Explicit, Size=24)] struct PropVariant { [FieldOffset(0)] public ushort vt; [FieldOffset(8)] public IntPtr p; }
+  [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IPropertyStore { void GetCount(out uint c); void GetAt(uint i, out PropertyKey k); void GetValue(ref PropertyKey k, out PropVariant v); void SetValue(ref PropertyKey k, ref PropVariant v); void Commit(); }
+  [DllImport("shell32.dll", CharSet=CharSet.Unicode)] static extern int SHGetPropertyStoreFromParsingName(string path, IntPtr bc, int flags, ref Guid riid, out IPropertyStore ps);
+  [DllImport("ole32.dll")] static extern int PropVariantClear(ref PropVariant pv);
+  public static void Set(string lnk, string aumid) {
+    Guid iid = new Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"); IPropertyStore ps;
+    int hr = SHGetPropertyStoreFromParsingName(lnk, IntPtr.Zero, 2, ref iid, out ps);
+    if (hr != 0) throw new COMException("Cannot open shortcut properties: " + lnk, hr);
+    var k = new PropertyKey { fmtid = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), pid = 5 };
+    var pv = new PropVariant { vt = 31, p = Marshal.StringToCoTaskMemUni(aumid) };
+    ps.SetValue(ref k, ref pv); PropVariantClear(ref pv); ps.Commit(); Marshal.ReleaseComObject(ps);
+  }
+}
 '@
-    $api = Add-Type -MemberDefinition $sig -Name 'IconExtract' -Namespace 'Win32Native' -PassThru
 
-    # Writes a 32-bit, full-colour, PNG-compressed .ico (Vista+ format) from a
-    # Bitmap. We deliberately do NOT use Icon.Save(): saving an Icon created from
-    # an HICON drops the colour plane and writes only the 1-bit AND mask, which is
-    # why the icon came out grey. Rendering to a Bitmap and packing the PNG
-    # ourselves preserves colour and alpha.
-    function Write-IcoFromBitmap {
-        param([System.Drawing.Bitmap]$Bmp, [string]$Path)
-        $ms = New-Object System.IO.MemoryStream
-        $Bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
-        $png = $ms.ToArray(); $ms.Dispose()
-        $fs = [System.IO.File]::Open($Path, [System.IO.FileMode]::Create)
-        $bw = New-Object System.IO.BinaryWriter($fs)
-        $bw.Write([uint16]0)            # reserved
-        $bw.Write([uint16]1)            # type = icon
-        $bw.Write([uint16]1)            # image count
-        $dim = if ($Bmp.Width -ge 256) { 0 } else { [byte]$Bmp.Width }   # 0 means 256
-        $bw.Write([byte]$dim)           # width
-        $bw.Write([byte]$dim)           # height
-        $bw.Write([byte]0)              # palette count
-        $bw.Write([byte]0)              # reserved
-        $bw.Write([uint16]1)            # colour planes
-        $bw.Write([uint16]32)           # bits per pixel
-        $bw.Write([uint32]$png.Length)  # image size
-        $bw.Write([uint32]22)           # offset = 6 (dir) + 16 (entry)
-        $bw.Write($png)
-        $bw.Flush(); $bw.Close()
-    }
-
-    $h = New-Object IntPtr[] 1
-    $id = New-Object int[] 1
-    try {
-        $n = $api::PrivateExtractIcons($ExePath, 0, $Size, $Size, $h, $id, 1, 0)
-        if ($n -gt 0 -and $h[0] -ne [IntPtr]::Zero) {
-            $ico = [System.Drawing.Icon]::FromHandle($h[0])
-            $bmp = $ico.ToBitmap()       # full 32bpp colour + alpha
-            Write-IcoFromBitmap -Bmp $bmp -Path $IcoPath
-            $bmp.Dispose(); $ico.Dispose()
-            return $true
-        }
-    } catch {
-    } finally {
-        if ($h[0] -ne [IntPtr]::Zero) { $api::DestroyIcon($h[0]) | Out-Null }
-    }
-    # Fallback: managed helper (lower-res, but still full colour and a stable file).
-    try {
-        $ico = [System.Drawing.Icon]::ExtractAssociatedIcon($ExePath)
-        $bmp = $ico.ToBitmap()
-        Write-IcoFromBitmap -Bmp $bmp -Path $IcoPath
-        $bmp.Dispose(); $ico.Dispose()
-        return $true
-    } catch { return $false }
-}
-
-# --- Verify the Claude Desktop app is installed and find its icon ---------
-$pkg = Get-AppxPackage -Name '*Claude*' -ErrorAction SilentlyContinue |
-    Sort-Object Version -Descending | Select-Object -First 1
-if (-not $pkg) {
-    throw "Claude Desktop app not found. Install it from https://claude.ai/download (or the Microsoft Store) first."
-}
-$iconExe = Join-Path $pkg.InstallLocation 'app\Claude.exe'
-Write-Host "Found Claude $($pkg.Version) at $($pkg.InstallLocation)" -ForegroundColor Green
-
-# --- Copy launcher scripts to a stable location ---------------------------
-$binDir = Join-Path $InstallDir 'bin'
-New-Item -ItemType Directory -Force -Path $binDir | Out-Null
-Copy-Item (Join-Path $scriptRoot 'Launch-Claude.ps1') $binDir -Force
-Copy-Item (Join-Path $scriptRoot 'launch.vbs') $binDir -Force
-$vbs = Join-Path $binDir 'launch.vbs'
-
-# --- Extract the Claude icon to a STABLE path (survives app updates) -------
-# See Export-AppIcon above for why pointing IconLocation at the versioned
-# WindowsApps .exe makes icons disappear after updates/reboots.
-$icoPath = Join-Path $binDir 'claude.ico'
-if (Export-AppIcon -ExePath $iconExe -IcoPath $icoPath) {
-    $iconLocation = "$icoPath,0"
-    Write-Host "Extracted stable icon to $icoPath" -ForegroundColor Green
-} else {
-    # Last resort: fall back to the versioned exe (may go blank after an update).
-    $iconLocation = "$iconExe,0"
-    Write-Warning "Could not extract a standalone icon; falling back to the app exe (icon may break after updates)."
-}
-
-# --- Create a profile + desktop shortcut for each name --------------------
-$desktop = [Environment]::GetFolderPath('Desktop')
-$wsh = New-Object -ComObject WScript.Shell
-
-foreach ($name in $Profile) {
-    if ($ReuseDefaultForWork -and $name -ieq 'Work') {
-        $dataDir = Join-Path $env:APPDATA 'Claude'
-        Write-Host "  [$name] reuses existing login at $dataDir"
-    } else {
-        # IMPORTANT: isolated profiles must live under %APPDATA% (NOT an arbitrary
-        # folder such as -InstallDir). Claude Desktop's "Cowork" feature runs its
-        # agent inside a Hyper-V VM, and the native VM service resolves the VM image
-        # (rootfs.vhdx) at  %APPDATA%\<profile-name>\vm_bundles  -- it ignores the
-        # --user-data-dir flag. If the data dir lives elsewhere, Electron provisions
-        # the VM under the data dir but the VM service looks under %APPDATA% and dies
-        # with "VHDX file not found", so the Cowork workspace never starts. Putting
-        # the data dir under %APPDATA% makes both components agree (exactly how the
-        # -ReuseDefaultForWork "Work" profile already behaves).
-        $dataDir = Join-Path $env:APPDATA $name
-        New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
-        Write-Host "  [$name] isolated profile at $dataDir"
-    }
-
-    $lnkPath = Join-Path $desktop "Claude ($name).lnk"
-    $sc = $wsh.CreateShortcut($lnkPath)
-    $sc.TargetPath = Join-Path $env:WINDIR 'System32\wscript.exe'
-    if ($ConfigDir.ContainsKey($name)) {
-        $cfg = $ConfigDir[$name]
-        New-Item -ItemType Directory -Force -Path $cfg | Out-Null
-        $sc.Arguments = '"{0}" "{1}" "{2}"' -f $vbs, $dataDir, $cfg
-        Write-Host "      memory/config dir: $cfg"
-    } else {
-        $sc.Arguments = '"{0}" "{1}"' -f $vbs, $dataDir
-    }
-    $sc.IconLocation = $iconLocation
-    $sc.Description = "Claude Desktop - $name profile"
-    $sc.WorkingDirectory = $binDir
+$desktop = Join-Path ([Environment]::GetFolderPath('Desktop')) "$name.lnk"
+$startMenu = Join-Path ([Environment]::GetFolderPath('Programs')) "$name.lnk"
+foreach ($lnkPath in $desktop, $startMenu) {
+    $sc = (New-Object -ComObject WScript.Shell).CreateShortcut($lnkPath)
+    $sc.TargetPath = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+    $sc.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$here\Launch-Claude.ps1`""
+    $sc.WindowStyle = 7
+    $sc.IconLocation = "$ico,0"
+    $sc.Description = 'Claude Desktop - second account (isolated profile)'
     $sc.Save()
-    Write-Host "  -> created shortcut: $lnkPath" -ForegroundColor Cyan
+    [LnkId]::Set($lnkPath, 'Claude.Account2')
+    "Created: $lnkPath"
 }
-
-Write-Host ""
-Write-Host "Done. Open each shortcut and sign in to the matching account." -ForegroundColor Green
-Write-Host "Tip: clicking a shortcut again just focuses that profile's window (single instance per profile)."
+"Done. Open '$name' from the Desktop or Start menu and sign in with email + code."

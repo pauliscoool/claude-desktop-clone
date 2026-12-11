@@ -2,16 +2,20 @@ name: CI
 
 on:
   push:
-    branches: [develop]
+    branches: [master]
   pull_request:
     branches: [master]
 
 jobs:
   lint:
-    name: PSScriptAnalyzer
+    name: Syntax + PSScriptAnalyzer
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Syntax and shared-ID checks
+        shell: pwsh
+        run: ./tests/Test-Scripts.ps1
 
       - name: Analyze PowerShell scripts
         shell: pwsh
