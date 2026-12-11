@@ -17,6 +17,10 @@ jobs:
         shell: pwsh
         run: ./tests/Test-Scripts.ps1
 
+      - name: Colour logic (pure, no Windows needed)
+        shell: pwsh
+        run: ./tests/Test-ColorLogic.ps1
+
       - name: Analyze PowerShell scripts
         shell: pwsh
         run: |

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Claude (Account 2) - icon colors</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <img id="logo" class="logo" width="44" height="44" alt="">
+    <div class="titles">
+      <h1>Icon colors</h1>
+      <p>Claude (Account 2)</p>
+    </div>
+    <span class="lock" title="Encrypted: HTTPS on 127.0.0.1 only, never leaves this PC">
+      <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5Zm-3 8V7a3 3 0 1 1 6 0v3H9Z"/></svg>
+      <span>Local &middot; encrypted</span>
+    </span>
+  </header>
+
+  <main class="grid">
+    <section class="card" aria-labelledby="h-palette">
+      <h2 id="h-palette">Palette</h2>
+      <div id="swatches" class="swatches" role="group" aria-label="Preset colors"></div>
+
+      <h3>Rainbow slider</h3>
+      <input id="hue" class="hue" type="range" min="0" max="359" value="217" aria-label="Pick any rainbow color">
+
+      <h3>Custom color</h3>
+      <div class="custom">
+        <input id="picker" type="color" value="#3b82f6" aria-label="Open the color picker">
+        <input id="hex" type="text" maxlength="7" autocomplete="off" spellcheck="false" placeholder="#3b82f6" aria-label="Hex color">
+      </div>
+      <p id="hex-error" class="error" hidden>Use a hex color like #3b82f6.</p>
+
+      <p class="rule">The star follows the background: <b>dark</b> gives a <b>white</b> star, <b>in between</b> gives <b>gray</b>, <b>bright</b> gives <b>black</b>. It never drops below a 3:1 contrast.</p>
+    </section>
+
+    <section class="card" aria-labelledby="h-preview">
+      <h2 id="h-preview">Preview</h2>
+      <div class="hero">
+        <img id="big" width="192" height="192" alt="Large preview of the icon">
+        <dl class="facts">
+          <div><dt>Color</dt><dd id="f-hex">-</dd></div>
+          <div><dt>Star</dt><dd id="f-star">-</dd></div>
+          <div><dt>Contrast</dt><dd id="f-contrast">-</dd></div>
+          <div><dt>Applied</dt><dd id="f-applied">-</dd></div>
+        </dl>
+      </div>
+
+      <h3>Every size</h3>
+      <div id="sizes" class="sizes"></div>
+
+      <h3>On the taskbar</h3>
+      <div class="bars">
+        <div class="bar dark"><span class="ghost"></span><span class="ghost"></span><span class="slot"><img class="tb" width="32" height="32" alt=""></span><span class="ghost"></span></div>
+        <div class="bar light"><span class="ghost"></span><span class="ghost"></span><span class="slot"><img class="tb" width="32" height="32" alt=""></span><span class="ghost"></span></div>
+      </div>
+
+      <div class="actions">
+        <button id="apply" class="primary" type="button">Apply to Claude (Account 2)</button>
+        <a id="dl-svg" class="btn" download>SVG</a>
+        <a id="dl-png" class="btn" download>PNG</a>
+        <a id="dl-ico" class="btn" download>ICO</a>
+      </div>
+      <div class="actions">
+        <button id="build-all" class="btn" type="button">Generate all preset icons (SVG, PNG, ICO)</button>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span id="foot"></span>
+    <button id="quit" class="link" type="button">Close dashboard</button>
+  </footer>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

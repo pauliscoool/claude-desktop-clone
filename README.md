@@ -3,7 +3,7 @@
 <h1 align="center">Claude Desktop: second account, as its own app</h1>
 
 <p align="center">
-  Run a second Claude account next to your main one on Windows. Own window, own login, blue icon, and its own pinnable taskbar button, like Chrome vs Edge.
+  Run a second Claude account next to your main one on Windows. Own window, own login, an icon in any colour you like, and its own pinnable taskbar button, like Chrome vs Edge.
 </p>
 
 <p align="center">
@@ -31,8 +31,20 @@ I don't use the terminal, so run everything yourself and tell me what I need to 
 2. Download this repo (green **Code** button → **Download ZIP**) and extract it somewhere permanent.
 3. Double-click **Install.cmd**.
 
-You get **Claude (Account 2)** on the Desktop and in the Start menu. Colour options:
-`scripts\Setup.ps1 -Hue 140` (green), `-Hue 280` (purple).
+You get **Claude (Account 2)** on the Desktop and in the Start menu, plus **Claude (Account 2) Colors** (the dashboard below).
+First colour from the command line: `scripts\Setup.ps1 -Color green` (or any `#hex`).
+
+## Pick any icon colour (dashboard)
+
+Open **Claude (Account 2) Colors** from the Start menu.
+
+- **Palette** of 14 colours, a **rainbow slider** and a **custom colour** box (picker or hex), with a big live preview, every size from 128 to 16 px, and dark/light taskbar mock-ups.
+- **The star colour follows the background**: dark background gives a white star, in-between gives gray, bright gives black (never below 3:1 contrast).
+- **Apply** recolours the shortcuts, the pinned taskbar icon and the open window within a couple of seconds. No restart.
+- **SVG / PNG / ICO** download for the colour you are looking at, and **Generate all** writes SVG + PNG + ICO for every preset to `%LOCALAPPDATA%\ClaudeAccount2\icons\presets`.
+- No dashboard needed? `scripts\Set-IconColor.ps1 -Color violet`.
+
+**Private and encrypted.** It listens on `127.0.0.1` only (port 48761, an uncommon one), over HTTPS with a fresh certificate made in memory each run, and needs a random one-time token. Nothing is installed in your certificate store and nothing leaves your PC. It stops itself when you close the window. Details in [AGENTS.md](AGENTS.md).
 
 ## First sign-in (important)
 
@@ -48,6 +60,7 @@ Press the Windows key, type `Claude (Account 2)`, right-click it, **Pin to taskb
 - Cowork (the agent workspace) can run in only one window at a time. Chat and Code work in both.
 - Both windows share your `~/.claude` settings and skills.
 - Each window is a full app, about 300 MB of memory.
+- The dashboard opens in a Microsoft Edge app window (Edge ships with Windows). Without Edge it opens your default browser and shows a certificate warning, which is expected for a private per-run certificate.
 
 ## Uninstall
 
@@ -64,4 +77,4 @@ MIT. Copyright (c) 2026 Paul Dimov (pauliscoool), plus the original copyright of
 Anyone may use and change this, as long as the copyright notices stay in place.
 
 "Claude" and "Anthropic" are trademarks of Anthropic, PBC. This is an unofficial community project; it is not made, endorsed or supported by Anthropic.
-The repo logo is original artwork and is not Anthropic's logo.
+The repo logo is original artwork and is not Anthropic's logo. The coloured icons are generated on your own PC from the Claude app you already installed; they are not stored in this repo.
